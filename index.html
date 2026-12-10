@@ -315,6 +315,9 @@ footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; g
 .sum-totals .grand dt { color: var(--ink); font-weight: 600; }
 .sum-totals .grand dd { font-family: var(--f-display); font-style: italic; font-weight: 900; font-size: var(--step-2); color: var(--maroon); }
 .sum-delivery { color: var(--muted); font-size: .92rem; }
+.time-field { max-width: 360px; }
+.time-field .hint { margin-top: 2px; }
+#f-billing[readonly] { color: var(--muted); }
 .product .meta { flex-direction: column; align-items: center; gap: 4px; line-height: 1.35; }
 .product .meta strong { white-space: nowrap; }
 .sum-totals dd { white-space: nowrap; }
@@ -414,10 +417,15 @@ footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; g
           <legend><span class="lnum">2</span> Hur många veckor vill du ha leverans?</legend>
           <p class="hint">Du får samma produkter och samma antal varje vecka under hela perioden du väljer.</p>
           <div class="weeks" id="weeks" role="radiogroup" aria-label="Antal veckor med leverans"><label><input type="radio" name="veckor" id="w-2" value="2"><b>2</b><span>veckor</span></label><label><input type="radio" name="veckor" id="w-4" value="4" checked><b>4</b><span>veckor</span></label><label><input type="radio" name="veckor" id="w-6" value="6"><b>6</b><span>veckor</span></label><label><input type="radio" name="veckor" id="w-8" value="8"><b>8</b><span>veckor</span></label><label><input type="radio" name="veckor" id="w-10" value="10"><b>10</b><span>veckor</span></label><label><input type="radio" name="veckor" id="w-12" value="12"><b>12</b><span>veckor</span></label><label><input type="radio" name="veckor" id="w-14" value="14"><b>14</b><span>veckor</span></label><label><input type="radio" name="veckor" id="w-16" value="16"><b>16</b><span>veckor</span></label></div>
+          <div class="field time-field">
+            <label for="f-time">Tidigast vi kan leverera till dig</label>
+            <select id="f-time" name="tidigast" required><option value="" selected disabled>Välj tid</option><option value="07:00">07:00</option><option value="07:15">07:15</option><option value="07:30">07:30</option><option value="07:45">07:45</option><option value="08:00">08:00</option><option value="08:15">08:15</option><option value="08:30">08:30</option></select>
+            <span class="hint">Vi kör ut mellan 07:00 och 08:30 på fredagar. Välj den tidigaste tid du kan ta emot leveransen.</span>
+          </div>
           <div class="notes">
             <div class="pay-note">
               <strong>Leverans på fredagar</strong>
-              <span>Leveransen sker alltid på fredagen veckan efter att du har lagt din beställning. <span id="first-delivery"></span></span>
+              <span>Leveransen sker alltid på fredagsmorgonen mellan 07:00 och 08:30, veckan efter att du har lagt din beställning. <span id="first-delivery"></span></span>
             </div>
             <div class="pay-note">
               <strong>Så fungerar återkommande beställningar</strong>
@@ -441,8 +449,18 @@ footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; g
           <div class="grid2">
             <div class="field">
               <label for="f-address">Leveransadress</label>
-              <input id="f-address" name="adress" autocomplete="street-address" required placeholder="Gata, postnummer och ort">
+              <input id="f-address" name="adress" autocomplete="shipping street-address" required placeholder="Gata, postnummer och ort">
             </div>
+            <div class="field">
+              <label for="f-billing">Faktureringsadress</label>
+              <input id="f-billing" name="faktureringsadress" autocomplete="billing street-address" required placeholder="Gata, postnummer och ort">
+            </div>
+          </div>
+          <label class="check" for="f-same">
+            <input type="checkbox" id="f-same">
+            <span>Faktureringsadressen är samma som leveransadressen</span>
+          </label>
+          <div class="grid2">
             <div class="field">
               <label for="f-phone">Telefon <span class="opt">(valfritt)</span></label>
               <input id="f-phone" name="telefon" type="tel" autocomplete="tel" placeholder="070-123 45 67">
@@ -665,9 +683,20 @@ function renderSummary() {
   $("sum-n").textContent = weeksLabel(weeks());
   $("sum-total").textContent = missing || kr(total);
   const { first, last } = deliveryDates();
-  $("sum-delivery").textContent = `Samma beställning levereras varje fredag i ${weeksLabel(weeks())}: första leveransen ${dayText(first)}, sista leveransen ${dayText(last)}.`;
+  const tid = $("f-time").value;
+  $("sum-delivery").textContent = `Samma beställning levereras varje fredag i ${weeksLabel(weeks())}, mellan 07:00 och 08:30${tid ? ` (tidigast ${tid})` : ""}: första leveransen ${dayText(first)}, sista leveransen ${dayText(last)}.`;
 }
 renderSummary();
+$("f-time").addEventListener("change", renderSummary);
+
+// Faktureringsadress = leveransadress
+function syncBilling() {
+  const same = $("f-same").checked;
+  $("f-billing").readOnly = same;
+  if (same) $("f-billing").value = $("f-address").value;
+}
+$("f-same").addEventListener("change", () => { syncBilling(); if (!$("f-same").checked) $("f-billing").focus(); });
+$("f-address").addEventListener("input", () => { if ($("f-same").checked) syncBilling(); });
 
 $("order-form").addEventListener("submit", async e => {
   e.preventDefault();
@@ -701,8 +730,10 @@ $("order-form").addEventListener("submit", async e => {
     "Antal veckor": weeksLabel(weeks()),
     "Totalt för hela beställningen": t.priced ? kr(t.total) : "Pris saknas för någon produkt",
     "Första leverans": `${dayText(dd.first)} (vecka ${isoWeek(dd.first)})`,
+    "Tidigast leveranstid": fd.get("tidigast"),
     "Sista leverans": `${dayText(dd.last)} (vecka ${isoWeek(dd.last)})`,
     Leveransadress: fd.get("adress"),
+    Faktureringsadress: fd.get("faktureringsadress"),
     Telefon: fd.get("telefon") || "–",
     Övrigt: fd.get("meddelande") || "–"
   };
@@ -717,7 +748,7 @@ $("order-form").addEventListener("submit", async e => {
     const json = await res.json();
     if (!json.success) throw new Error(json.message);
     form.hidden = true;
-    $("thanks-text").textContent = `Första leveransen blir ${dayText(dd.first)}. Vi återkommer till ${payload.email} med en bekräftelse och information om betalning.`;
+    $("thanks-text").textContent = `Första leveransen blir ${dayText(dd.first)}, tidigast kl. ${payload["Tidigast leveranstid"]}. Vi återkommer till ${payload.email} med en bekräftelse och information om betalning.`;
     $("thanks").hidden = false;
     $("thanks").focus();
   } catch (err) {
@@ -730,6 +761,7 @@ $("order-form").addEventListener("submit", async e => {
 $("new-order").addEventListener("click", () => {
   $("order-form").reset();
   PRODUCTS.forEach((_, i) => setQty(i, 0));
+  syncBilling();
   renderSummary();
   $("order-form").hidden = false; $("thanks").hidden = true;
 });
